@@ -23,6 +23,16 @@ import { getQRTokenByToken, redeemQRToken } from '../supabase/qr.js';
 function qs(sel, root = document) { return root.querySelector(sel); }
 function qsa(sel, root = document) { return Array.from(root.querySelectorAll(sel)); }
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[char]));
+}
+
 async function hasAdminSession() {
   const session = await getSession();
   if (!session?.user?.id) return false;
@@ -356,6 +366,35 @@ async function initTasa() {
 }
 
 let _editingProductId = null;
+let _editingProductSku = null;
+let _removeCurrentImage = false;
+
+function setLicorImagePreview(imagePath) {
+  const wrap = qs('[data-licor-current-image-wrap]');
+  const image = qs('[data-licor-current-image]');
+  const empty = qs('[data-licor-no-image]');
+  const url = imagePath ? getProductImagePublicUrl(imagePath) : null;
+
+  if (image) {
+    image.src = url || '';
+    image.style.display = url ? 'block' : 'none';
+  }
+  if (wrap) wrap.style.display = url ? 'flex' : 'none';
+  if (empty) empty.style.display = url ? 'none' : 'block';
+}
+
+function resetLicorFormState() {
+  const form = qs('[data-licor-create-form]');
+  const formTitle = qs('[data-licor-form-title]');
+
+  form?.reset();
+  _editingProductId = null;
+  _editingProductSku = null;
+  _removeCurrentImage = false;
+  setLicorImagePreview(null);
+
+  if (formTitle) formTitle.textContent = 'Crear licor';
+}
 
 async function initLicores() {
   const tbody = qs('[data-licor-tbody]');
@@ -367,6 +406,8 @@ async function initLicores() {
   const form = qs('[data-licor-create-form]');
   const btnCancel = qs('[data-licor-cancel]');
   const formTitle = qs('[data-licor-form-title]');
+  const imageInput = qs('input[name="img"]', form);
+  const removeImageBtn = qs('[data-licor-remove-image]');
 
   async function render() {
     const { data, error } = await listProductsAdmin();
@@ -382,8 +423,8 @@ async function initLicores() {
           <div style="display:flex;align-items:center;gap:.6rem">
             ${p.image_path ? `<img alt="" src="${getProductImagePublicUrl(p.image_path) || ''}" style="width:34px;height:34px;object-fit:cover;border-radius:8px" />` : ''}
             <div>
-              <div style="font-weight:600">${p.name}</div>
-              <div class="help" style="margin:0">${p.sku || ''}</div>
+              <div style="font-weight:600">${escapeHtml(p.name)}</div>
+              <div class="help" style="margin:0">${escapeHtml(p.sku || '')}</div>
             </div>
           </div>
         </td>
@@ -402,15 +443,36 @@ async function initLicores() {
   }
 
   btnNew?.addEventListener('click', () => {
-    _editingProductId = null;
+    resetLicorFormState();
     if (formWrap) formWrap.style.display = 'block';
-    if (formTitle) formTitle.textContent = 'Crear licor';
-    form?.reset();
   });
 
   btnCancel?.addEventListener('click', () => {
-    _editingProductId = null;
+    resetLicorFormState();
     if (formWrap) formWrap.style.display = 'none';
+  });
+
+  removeImageBtn?.addEventListener('click', () => {
+    _removeCurrentImage = true;
+    setLicorImagePreview(null);
+  });
+
+  imageInput?.addEventListener('change', () => {
+    const file = imageInput.files?.[0];
+    if (!file) return;
+
+    _removeCurrentImage = false;
+    const image = qs('[data-licor-current-image]');
+    const wrap = qs('[data-licor-current-image-wrap]');
+    const empty = qs('[data-licor-no-image]');
+    const objectUrl = URL.createObjectURL(file);
+
+    if (image) {
+      image.src = objectUrl;
+      image.style.display = 'block';
+    }
+    if (wrap) wrap.style.display = 'flex';
+    if (empty) empty.style.display = 'none';
   });
 
   tbody.addEventListener('click', async (e) => {
@@ -466,10 +528,29 @@ async function initLicores() {
       return;
     }
 
+    const derived = deriveSkuAndSlugFromName(name);
+    let sku = derived.sku;
+    let slug = derived.slug;
+
+    if (!_editingProductId) {
+      const { data: existing } = await listProductsAdmin();
+      const exists = (existing || []).some(
+        (product) => product.sku === sku || product.slug === slug
+      );
+
+      if (exists) {
+        const suffix = Date.now().toString(36).slice(-4);
+        sku = `${derived.sku}-${suffix}`.slice(0, 40);
+        slug = `${derived.slug}-${suffix}`.slice(0, 80);
+      }
+    }
+
     let image_path = null;
     if (file) {
-      const derived = deriveSkuAndSlugFromName(name);
-      const up = await uploadProductImage(file, { sku: derived.sku });
+      const uploadSku = _editingProductId
+        ? (_editingProductSku || derived.sku)
+        : sku;
+      const up = await uploadProductImage(file, { sku: uploadSku });
       if (up.error) {
         toast(up.error.message || 'No se pudo subir la imagen', 'warning');
         return;
@@ -477,18 +558,19 @@ async function initLicores() {
       image_path = up.data.path;
     }
 
+    const wasEditing = Boolean(_editingProductId);
     let res;
     if (_editingProductId) {
       // Update existing product
       const patch = { name, description: desc, price_usd: priceUsd, sort_order: sortOrder };
       if (image_path) patch.image_path = image_path;
+      else if (_removeCurrentImage) patch.image_path = null;
       res = await updateProduct(_editingProductId, patch);
     } else {
       // Create new product
-      const derived = deriveSkuAndSlugFromName(name);
       res = await createProduct({
-        sku: derived.sku,
-        slug: derived.slug,
+        sku,
+        slug,
         product_type: 'liquor',
         name,
         description: desc,
@@ -504,8 +586,8 @@ async function initLicores() {
       return;
     }
 
-    toast(_editingProductId ? 'Producto actualizado' : 'Licor guardado', 'success');
-    _editingProductId = null;
+    toast(wasEditing ? 'Producto actualizado' : 'Licor guardado', 'success');
+    resetLicorFormState();
     if (formWrap) formWrap.style.display = 'none';
     await render();
   });
@@ -532,7 +614,10 @@ async function openEditForm(id) {
     return;
   }
 
+  resetLicorFormState();
   _editingProductId = id;
+  _editingProductSku = product.sku || null;
+  _removeCurrentImage = false;
   formWrap.style.display = 'block';
   if (formTitle) formTitle.textContent = 'Editar licor';
 
@@ -541,6 +626,7 @@ async function openEditForm(id) {
   qs('input[name="desc"]', form).value = product.description || '';
   qs('input[name="priceUsd"]', form).value = Number(product.price_usd || 0);
   qs('input[name="sortOrder"]', form).value = Number(product.sort_order || 0);
+  setLicorImagePreview(product.image_path);
 }
 
 async function initCompradores() {

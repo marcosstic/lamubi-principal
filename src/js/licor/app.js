@@ -13,11 +13,21 @@ import { generateQRForOrder } from '../use-cases/qr.js';
 // ============================================================
 // Flag para activar/desactivar el catálogo de licores
 // Cambiar a true para reactivar el catálogo en el frontend
-const CATALOG_ENABLED = false;
+const CATALOG_ENABLED = true;
 // ============================================================
 
 function qs(sel, root = document) { return root.querySelector(sel); }
 function qsa(sel, root = document) { return Array.from(root.querySelectorAll(sel)); }
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[char]));
+}
 
 function cartCount(cart) {
   return (cart.items || []).reduce((n, x) => n + (x.qty || 0), 0);
@@ -256,20 +266,31 @@ async function renderCatalog() {
 
   const rate = await getRate();
   const catalog = (data || []).filter((p) => p.product_type === 'liquor');
+
+  if (!catalog.length) {
+    root.innerHTML = `
+      <div class="card card--soft" style="grid-column: 1 / -1; text-align: center; max-width: 600px; margin: 0 auto;">
+        <h3 class="card__title">No hay licores disponibles</h3>
+        <p class="card__text">Los productos se están actualizando. Vuelve a intentarlo pronto.</p>
+      </div>
+    `;
+    return;
+  }
+
   root.innerHTML = catalog.map((p) => {
     const priceUsd = Number(p.price_usd || 0);
     const ves = priceUsd * rate;
     const imgUrl = getProductImagePublicUrl(p.image_path) || '/mubito.jpg';
     return `
-      <article class="card card--tilt" style="display:grid;gap:.6rem">
-        <div style="border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.10)">
-          <img src="${imgUrl}" alt="${p.name}" style="width:100%;height:180px;object-fit:cover;display:block" />
+      <article class="card card--tilt catalog-card" style="display:grid;gap:.6rem">
+        <div class="catalog-card__media">
+          <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(p.name)}" loading="lazy" />
         </div>
-        <h3 class="card__title" style="margin:0">${p.name}</h3>
-        <p class="card__text" style="margin:0">${p.description || ''}</p>
+        <h3 class="card__title" style="margin:0">${escapeHtml(p.name)}</h3>
+        <p class="card__text" style="margin:0">${escapeHtml(p.description || '')}</p>
         <p class="help" style="margin:0">${fmtUsd(priceUsd)} · ${fmtVes(ves)}</p>
         <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:.4rem">
-          <button class="btn btn--primary" type="button" data-add-sku="${p.sku}">Agregar</button>
+          <button class="btn btn--primary" type="button" data-add-sku="${escapeHtml(p.sku)}">Agregar</button>
         </div>
       </article>
     `;

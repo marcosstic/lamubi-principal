@@ -103,6 +103,15 @@
               <div class="label">Orden</div>
               <input class="input" name="sortOrder" type="number" step="1" placeholder="0" value="0" required />
             </div>
+            <div class="field" style="margin-top:1rem">
+              <div class="label">Imagen actual</div>
+              <div data-licor-current-image-wrap style="display:none;align-items:center;gap:.75rem;flex-wrap:wrap">
+                <img data-licor-current-image alt="Imagen actual del licor" style="width:90px;height:112px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.15)" />
+                <button class="btn btn--secondary" type="button" data-licor-remove-image>Quitar imagen</button>
+              </div>
+              <div class="help" data-licor-no-image>Sin imagen cargada.</div>
+              <div class="help">JPG, PNG o WebP. Máximo 5 MB.</div>
+            </div>
             <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1rem">
               <button class="btn btn--primary" type="submit">Guardar licor</button>
               <button class="btn btn--secondary" type="button" data-licor-cancel>Cancelar</button>

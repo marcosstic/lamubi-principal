@@ -1,0 +1,11 @@
+# Archivos locales de trabajo
+post-nuevos/
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Sistema
+.DS_Store
+Thumbs.db

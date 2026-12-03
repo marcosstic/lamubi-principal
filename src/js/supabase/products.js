@@ -2,6 +2,8 @@ import { supabase } from './client.js';
 
 const PRODUCTS_TABLE = 'products';
 const PRODUCT_IMAGES_BUCKET = 'product-images';
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp']);
 
 function slugify(input) {
   return String(input || '')
@@ -84,8 +86,20 @@ export async function uploadProductImage(file, opts) {
     return { data: null, error: { message: 'SKU requerido para subir imagen' } };
   }
 
+  if (!file) {
+    return { data: null, error: { message: 'Archivo de imagen requerido' } };
+  }
+
   const ext = String(file?.name || '').split('.').pop().toLowerCase();
-  const safeExt = ext && ext.length <= 6 ? ext : 'jpg';
+  if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
+    return { data: null, error: { message: 'Formato no permitido. Usa JPG, PNG o WebP.' } };
+  }
+
+  if (Number(file.size || 0) > MAX_IMAGE_BYTES) {
+    return { data: null, error: { message: 'La imagen supera el máximo de 5 MB.' } };
+  }
+
+  const safeExt = ext === 'jpeg' ? 'jpg' : ext;
   const objectPath = `products/${sku}/${Date.now()}.${safeExt}`;
 
   const { data, error } = await supabase.storage
