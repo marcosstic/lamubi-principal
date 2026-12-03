@@ -9,6 +9,27 @@
   ],
   "routes": [
     {
+      "src": "/licor/(.*)",
+      "headers": {
+        "cache-control": "no-cache, no-store, must-revalidate"
+      },
+      "dest": "/licor/$1"
+    },
+    {
+      "src": "/admin-licor/(.*)",
+      "headers": {
+        "cache-control": "no-cache, no-store, must-revalidate"
+      },
+      "dest": "/admin-licor/$1"
+    },
+    {
+      "src": "/src/(.*)",
+      "headers": {
+        "cache-control": "no-cache, no-store, must-revalidate"
+      },
+      "dest": "/src/$1"
+    },
+    {
       "src": "/(.*)",
       "headers": {
         "cache-control": "s-maxage=86400"
