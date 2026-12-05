@@ -13,7 +13,7 @@ import { generateQRForOrder } from '../use-cases/qr.js';
 // ============================================================
 // Flag para activar/desactivar el catálogo de licores
 // Cambiar a true para reactivar el catálogo en el frontend
-const CATALOG_ENABLED = true;
+const CATALOG_ENABLED = false;
 // ============================================================
 
 function qs(sel, root = document) { return root.querySelector(sel); }
